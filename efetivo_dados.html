@@ -51,8 +51,17 @@
             
             <!-- Lista Lateral (TABELA SEPARADA GRAU / QRA) -->
             <div class="w-[50%] lg:w-[45%] border-r border-slate-200 bg-slate-50 flex flex-col h-full overflow-hidden">
-                <div class="p-3 border-b border-slate-200 bg-white font-bold text-[10px] uppercase text-slate-500 tracking-wider flex justify-between items-center shrink-0">
+                <div class="p-3 border-b border-slate-200 bg-white font-bold text-[10px] uppercase text-slate-500 tracking-wider flex flex-wrap justify-between items-center gap-2 shrink-0">
                     <span id="tituloRelacao"><i class="fa-solid fa-users text-pmmt-gold mr-2"></i> Relação de Efetivo</span>
+                    
+                    <!-- Filtro Rápido por Equipe (3 Equipes) -->
+                    <div id="filtroEquipesBar" class="flex items-center gap-1">
+                        <button type="button" onclick="filtrarPorEquipe('TODAS')" id="btnEq-TODAS" class="eq-filter-btn px-2 py-0.5 rounded text-[9px] font-black uppercase bg-pmmt-blue text-white transition">Todas</button>
+                        <button type="button" onclick="filtrarPorEquipe('ALFA')" id="btnEq-ALFA" class="eq-filter-btn px-2 py-0.5 rounded text-[9px] font-black uppercase bg-slate-100 text-slate-600 hover:bg-slate-200 transition">Alfa</button>
+                        <button type="button" onclick="filtrarPorEquipe('BRAVO')" id="btnEq-BRAVO" class="eq-filter-btn px-2 py-0.5 rounded text-[9px] font-black uppercase bg-slate-100 text-slate-600 hover:bg-slate-200 transition">Bravo</button>
+                        <button type="button" onclick="filtrarPorEquipe('CHARLIE')" id="btnEq-CHARLIE" class="eq-filter-btn px-2 py-0.5 rounded text-[9px] font-black uppercase bg-slate-100 text-slate-600 hover:bg-slate-200 transition">Charlie</button>
+                    </div>
+
                     <span id="contadorEfetivo" class="bg-slate-200 text-slate-700 px-2 py-0.5 rounded text-[9px] font-black">0</span>
                 </div>
                 
@@ -128,6 +137,15 @@
                                                 <label class="block text-[9px] font-bold text-slate-500 uppercase tracking-widest mb-1"><i class="fa-brands fa-whatsapp text-emerald-500 mr-0.5"></i> Telefone / Whats</label>
                                                 <input type="tel" id="inputTelefone" disabled placeholder="(00) 00000-0000" class="w-full border border-slate-300 rounded p-2 text-xs font-bold text-slate-700 outline-none focus:border-pmmt-blue bg-white transition-colors">
                                             </div>
+                                        </div>
+                                        <div id="boxSelectEquipe">
+                                            <label class="block text-[9px] font-bold text-slate-500 uppercase tracking-widest mb-1">Equipe de Serviço</label>
+                                            <select id="inputEquipe" disabled class="w-full border border-slate-300 rounded p-2 text-xs font-bold text-slate-700 outline-none focus:border-pmmt-blue bg-white transition-colors">
+                                                <option value="">N/A</option>
+                                                <option value="ALFA">ALFA</option>
+                                                <option value="BRAVO">BRAVO</option>
+                                                <option value="CHARLIE">CHARLIE</option>
+                                            </select>
                                         </div>
                                     </div>
                                 </div>
@@ -277,11 +295,79 @@
         const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBjYXpzbG52aHpiaGpvbnFwZHdsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODI1NzU1NzEsImV4cCI6MjA5ODE1MTU3MX0.zuqEUsOZ4Xqk0MetiV35E3yVt1oEBms3v4kO3T8O1XA';
         const dbClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
+        // Nova Divisão de 3 Equipes (Mapeada por QRA/Nome normalizado)
+        const NOVA_DIVISAO_EQUIPES = {
+            // ALFA (11)
+            'CARLA': 'ALFA',
+            'MARINALVA': 'ALFA',
+            'ARLESON': 'ALFA',
+            'ESPIRITO SANTO': 'ALFA',
+            'JEFERSON': 'ALFA',
+            'WILLYS': 'ALFA',
+            'LUIZ': 'ALFA',
+            'OLEGARIO': 'ALFA',
+            'CLODOALDO': 'ALFA',
+            'NEGRAO': 'ALFA',
+            'PRISCILA': 'ALFA',
+
+            // BRAVO (11)
+            'CAMILA': 'BRAVO',
+            'KETELLYN': 'BRAVO',
+            'ALEXANDRE': 'BRAVO',
+            'QUEIROZ': 'BRAVO',
+            'RABELO': 'BRAVO',
+            'MARCO AURELIO': 'BRAVO',
+            'GUILHERME': 'BRAVO',
+            'PASSOS': 'BRAVO',
+            'RENATO': 'BRAVO',
+            'RAUL': 'BRAVO',
+            'FIRMINO': 'BRAVO',
+
+            // CHARLIE (10)
+            'THAINA': 'CHARLIE',
+            'GRACIELE': 'CHARLIE',
+            'PEDRO': 'CHARLIE',
+            'CORSINO': 'CHARLIE',
+            'MATIAS': 'CHARLIE',
+            'MAIK': 'CHARLIE',
+            'MAXIMIANO': 'CHARLIE',
+            'PEDROSO': 'CHARLIE',
+            'JAIME': 'CHARLIE',
+            'WUELISON': 'CHARLIE'
+        };
+
         let abaAtual = 'alunos';
+        let equipeFiltroAtual = 'TODAS';
         let listaAlunosCache = [];
         let listaTecnicoCache = [];
         let listaCautelaFixaCache = [];
         let efetivoSelecionado = null; 
+
+        function normalizarTexto(txt) {
+            return (txt || '')
+                .normalize('NFD')
+                .replace(/[\u0300-\u036f]/g, '')
+                .replace(/AL SD PM |AL SD /gi, '')
+                .trim()
+                .toUpperCase();
+        }
+
+        function obterNovaEquipeAluno(aluno) {
+            const qraNorm = normalizarTexto(aluno.qra);
+            if (qraNorm && NOVA_DIVISAO_EQUIPES[qraNorm]) {
+                return NOVA_DIVISAO_EQUIPES[qraNorm];
+            }
+            const nomeNorm = normalizarTexto(aluno.nome);
+            // Ordena chaves por tamanho decrescente para evitar que 'PEDRO' capture 'PEDROSO'
+            const chaves = Object.keys(NOVA_DIVISAO_EQUIPES).sort((a, b) => b.length - a.length);
+            for (const chave of chaves) {
+                const regex = new RegExp(`\\b${chave}\\b`);
+                if (regex.test(nomeNorm)) {
+                    return NOVA_DIVISAO_EQUIPES[chave];
+                }
+            }
+            return aluno.equipe || 'N/A';
+        }
 
         document.addEventListener('DOMContentLoaded', async () => {
             await carregarBancosDeDados();
@@ -293,6 +379,25 @@
             const { data: dadosA } = await dbClient.from('alunos_pelotao').select('*').order('numero', { ascending: true });
             listaAlunosCache = dadosA || [];
 
+            // Sincroniza automaticamente a nova divisão de 3 equipes no Supabase na 1ª execução
+            const jaSincronizado = localStorage.getItem('pmmt_remanejamento_3_equipes_v1');
+            if (!jaSincronizado && listaAlunosCache.length > 0) {
+                const atualizacoes = [];
+                listaAlunosCache.forEach(aluno => {
+                    const novaEq = obterNovaEquipeAluno(aluno);
+                    if (novaEq && novaEq !== 'N/A' && (aluno.equipe || '').toUpperCase() !== novaEq) {
+                        aluno.equipe = novaEq;
+                        atualizacoes.push(
+                            dbClient.from('alunos_pelotao').update({ equipe: novaEq }).eq('id', aluno.id)
+                        );
+                    }
+                });
+                if (atualizacoes.length > 0) {
+                    await Promise.all(atualizacoes);
+                }
+                localStorage.setItem('pmmt_remanejamento_3_equipes_v1', 'true');
+            }
+
             // Busca Corpo Técnico
             const { data: dadosT } = await dbClient.from('corpo_tecnico').select('*').order('id', { ascending: true });
             listaTecnicoCache = dadosT || [];
@@ -300,6 +405,20 @@
             // Busca Cautela Fixa
             const { data: dadosC } = await dbClient.from('cautela_fixa').select('*');
             listaCautelaFixaCache = dadosC || [];
+        }
+
+        function filtrarPorEquipe(equipe) {
+            equipeFiltroAtual = equipe;
+            document.querySelectorAll('.eq-filter-btn').forEach(btn => {
+                btn.classList.remove('bg-pmmt-blue', 'text-white');
+                btn.classList.add('bg-slate-100', 'text-slate-600');
+            });
+            const btnAtivo = document.getElementById(`btnEq-${equipe}`);
+            if (btnAtivo) {
+                btnAtivo.classList.remove('bg-slate-100', 'text-slate-600');
+                btnAtivo.classList.add('bg-pmmt-blue', 'text-white');
+            }
+            filtrarLista();
         }
 
         function mudarAbaEfetivo(tipo) {
@@ -310,6 +429,7 @@
             const btnA = document.getElementById('aba-alunos');
             const btnT = document.getElementById('aba-tecnico');
             const header = document.getElementById('headerTabela');
+            const filtroBar = document.getElementById('filtroEquipesBar');
 
             if (tipo === 'alunos') {
                 btnA.classList.replace('text-slate-400', 'text-pmmt-blue');
@@ -321,7 +441,7 @@
                 btnT.classList.add('hover:bg-slate-100'); btnT.classList.remove('bg-white');
                 
                 document.getElementById('tituloRelacao').innerHTML = '<i class="fa-solid fa-user-graduate text-pmmt-gold mr-2"></i> Relação de Alunos';
-                document.getElementById('contadorEfetivo').innerText = listaAlunosCache.length;
+                filtroBar.classList.remove('hidden');
                 
                 // Cabeçalho dos Alunos com Grau e QRA separados
                 header.innerHTML = `
@@ -329,9 +449,9 @@
                     <div class="w-16 md:w-20 text-center py-2 border-r border-slate-300">Grau</div>
                     <div class="flex-1 py-2 px-3 border-r border-slate-300">QRA</div>
                     <div class="w-20 text-center py-2 border-r border-slate-300 hidden md:block">Mat/RG</div>
-                    <div class="w-14 md:w-16 text-center py-2">Equipe</div>
+                    <div class="w-16 md:w-20 text-center py-2">Equipe</div>
                 `;
-                renderizarLista(listaAlunosCache, 'alunos');
+                filtrarPorEquipe('TODAS');
 
             } else {
                 btnT.classList.replace('text-slate-400', 'text-pmmt-blue');
@@ -343,6 +463,7 @@
                 btnA.classList.add('hover:bg-slate-100'); btnA.classList.remove('bg-white');
                 
                 document.getElementById('tituloRelacao').innerHTML = '<i class="fa-solid fa-user-shield text-pmmt-gold mr-2"></i> Corpo Técnico';
+                filtroBar.classList.add('hidden');
                 document.getElementById('contadorEfetivo').innerText = listaTecnicoCache.length;
                 
                 // Cabeçalho do Corpo Técnico
@@ -360,9 +481,18 @@
             cancelarEdicao();
         }
 
+        function getBadgeEquipe(equipe) {
+            const eq = (equipe || 'N/A').toUpperCase();
+            if (eq === 'ALFA') return 'bg-blue-100 text-blue-800 border-blue-300';
+            if (eq === 'BRAVO') return 'bg-amber-100 text-amber-800 border-amber-300';
+            if (eq === 'CHARLIE') return 'bg-emerald-100 text-emerald-800 border-emerald-300';
+            return 'bg-slate-200 text-slate-700 border-slate-300';
+        }
+
         function renderizarLista(lista, tipoBanco) {
             const container = document.getElementById('listaEfetivo');
             container.innerHTML = '';
+            document.getElementById('contadorEfetivo').innerText = lista.length;
             
             if(lista.length === 0) {
                 container.innerHTML = '<div class="p-4 text-center text-slate-400 font-semibold text-xs">Nenhum registro encontrado.</div>';
@@ -377,12 +507,14 @@
                 if (tipoBanco === 'alunos') {
                     const numFmt = "5" + militar.numero.toString().padStart(2, '0');
                     const qraFmt = (militar.qra || militar.nome).replace(/AL SD PM |AL SD /gi, '').trim().toUpperCase();
+                    const eqFmt = (militar.equipe || 'N/A').toUpperCase();
+                    const badgeClass = getBadgeEquipe(eqFmt);
                     item.innerHTML = `
                         <div class="w-10 md:w-12 text-center py-3 border-r border-slate-200 text-slate-500 font-black">${numFmt}</div>
                         <div class="w-16 md:w-20 text-center py-3 border-r border-slate-200 text-[10px] font-bold text-slate-400">AL SD PM</div>
                         <div class="flex-1 px-3 py-3 border-r border-slate-200 truncate font-black text-slate-800">${qraFmt}</div>
                         <div class="w-20 text-center py-3 border-r border-slate-200 text-[10px] hidden md:block font-medium">${militar.matricula || '-'}</div>
-                        <div class="w-14 md:w-16 text-center py-3 font-bold text-[9px]"><span class="bg-slate-200 px-1.5 py-0.5 rounded border border-slate-300 uppercase">${militar.equipe || 'N/A'}</span></div>
+                        <div class="w-16 md:w-20 text-center py-3 font-bold text-[9px]"><span class="${badgeClass} px-1.5 py-0.5 rounded border uppercase">${eqFmt}</span></div>
                     `;
                 } else {
                     const pg = militar.posto_graduacao || 'Militar';
@@ -411,6 +543,7 @@
 
             document.getElementById('fichaNomeCompleto').innerText = militar.nome.toUpperCase();
             const boxArma = document.getElementById('boxArmamento');
+            const boxSelectEquipe = document.getElementById('boxSelectEquipe');
             
             if (tipoBanco === 'alunos') {
                 const numFmt = "5" + militar.numero.toString().padStart(2, '0');
@@ -421,6 +554,8 @@
                 document.getElementById('fichaCargoQra').innerText = "AL SD PM " + qraFmt;
                 document.getElementById('boxFichaNum').classList.remove('hidden');
                 document.getElementById('fichaNum').innerText = numFmt;
+                boxSelectEquipe.classList.remove('hidden');
+                document.getElementById('inputEquipe').value = (militar.equipe || '').toUpperCase();
                 
                 const armaCautelada = listaCautelaFixaCache.find(c => c.aluno_id == militar.id);
                 if (armaCautelada) {
@@ -440,13 +575,14 @@
                 document.getElementById('fichaSubtitulo').innerText = "Função: " + (militar.funcao || "N/A");
                 document.getElementById('fichaCargoQra').innerText = (militar.posto_graduacao || "") + " PM " + (militar.nome_guerra || militar.nome).toUpperCase();
                 document.getElementById('boxFichaNum').classList.add('hidden');
+                boxSelectEquipe.classList.add('hidden');
                 boxArma.innerHTML = `<p class="text-[10px] font-bold text-slate-400 uppercase py-2">Administração do controle de armas exclusivo para Alunos.</p>`;
             }
 
             document.getElementById('inputId').value = militar.id;
             document.getElementById('inputCPF').value = militar.cpf || '';
             document.getElementById('inputMatricula').value = militar.matricula || '';
-            document.getElementById('inputTelefone').value = militar.telefone || ''; // Novo Campo
+            document.getElementById('inputTelefone').value = militar.telefone || '';
             document.getElementById('inputNasc').value = militar.data_nascimento || '';
             document.getElementById('inputOrigem').value = militar.origem || ''; 
             document.getElementById('inputEndereco').value = militar.endereco || '';
@@ -460,11 +596,13 @@
         }
 
         function habilitarEdicao() {
-            const inputs = ['inputCPF', 'inputMatricula', 'inputTelefone', 'inputNasc', 'inputOrigem', 'inputEndereco', 'inputSangue', 'inputPeso', 'inputAltura', 'inputAnotacoes'];
+            const inputs = ['inputCPF', 'inputMatricula', 'inputTelefone', 'inputEquipe', 'inputNasc', 'inputOrigem', 'inputEndereco', 'inputSangue', 'inputPeso', 'inputAltura', 'inputAnotacoes'];
             inputs.forEach(id => {
                 const el = document.getElementById(id);
-                el.disabled = false;
-                el.classList.add('border-pmmt-gold');
+                if (el) {
+                    el.disabled = false;
+                    el.classList.add('border-pmmt-gold');
+                }
             });
             document.getElementById('btnEditar').classList.add('hidden');
             document.getElementById('btnImprimirFicha').classList.add('hidden');
@@ -472,17 +610,20 @@
         }
 
         function cancelarEdicao() {
-            const inputs = ['inputCPF', 'inputMatricula', 'inputTelefone', 'inputNasc', 'inputOrigem', 'inputEndereco', 'inputSangue', 'inputPeso', 'inputAltura', 'inputAnotacoes'];
+            const inputs = ['inputCPF', 'inputMatricula', 'inputTelefone', 'inputEquipe', 'inputNasc', 'inputOrigem', 'inputEndereco', 'inputSangue', 'inputPeso', 'inputAltura', 'inputAnotacoes'];
             inputs.forEach(id => {
                 const el = document.getElementById(id);
-                el.disabled = true;
-                el.classList.remove('border-pmmt-gold');
+                if (el) {
+                    el.disabled = true;
+                    el.classList.remove('border-pmmt-gold');
+                }
             });
             
             if(efetivoSelecionado) {
                 document.getElementById('inputCPF').value = efetivoSelecionado.cpf || '';
                 document.getElementById('inputMatricula').value = efetivoSelecionado.matricula || '';
-                document.getElementById('inputTelefone').value = efetivoSelecionado.telefone || ''; // Novo Campo
+                document.getElementById('inputTelefone').value = efetivoSelecionado.telefone || '';
+                document.getElementById('inputEquipe').value = (efetivoSelecionado.equipe || '').toUpperCase();
                 document.getElementById('inputNasc').value = efetivoSelecionado.data_nascimento || '';
                 document.getElementById('inputOrigem').value = efetivoSelecionado.origem || ''; 
                 document.getElementById('inputEndereco').value = efetivoSelecionado.endereco || ''; 
@@ -509,7 +650,7 @@
 
             const payload = {
                 cpf: document.getElementById('inputCPF').value.trim() || null,
-                telefone: document.getElementById('inputTelefone').value.trim() || null, // Novo Campo salvo
+                telefone: document.getElementById('inputTelefone').value.trim() || null,
                 data_nascimento: document.getElementById('inputNasc').value || null,
                 origem: document.getElementById('inputOrigem').value.trim() || null, 
                 endereco: document.getElementById('inputEndereco').value.trim() || null,
@@ -521,6 +662,7 @@
             
             if (tabelaDestino === 'alunos_pelotao') {
                 payload.matricula = document.getElementById('inputMatricula').value.trim() || null;
+                payload.equipe = document.getElementById('inputEquipe').value || null;
             }
 
             const { error } = await dbClient.from(tabelaDestino).update(payload).eq('id', id);
@@ -532,6 +674,7 @@
             } else {
                 Object.assign(efetivoSelecionado, payload);
                 if (tabelaDestino === 'alunos_pelotao') {
+                    document.getElementById('fichaSubtitulo').innerText = "Equipe: " + (payload.equipe || "N/A");
                     const idx = listaAlunosCache.findIndex(a => a.id == id);
                     if(idx !== -1) Object.assign(listaAlunosCache[idx], payload);
                     filtrarLista(); 
@@ -556,6 +699,10 @@
             const listaBase = abaAtual === 'alunos' ? listaAlunosCache : listaTecnicoCache;
             
             const filtrados = listaBase.filter(m => {
+                if (abaAtual === 'alunos' && equipeFiltroAtual !== 'TODAS') {
+                    const eqMilitar = (m.equipe || '').toUpperCase();
+                    if (eqMilitar !== equipeFiltroAtual) return false;
+                }
                 const nomeMatch = (m.nome && m.nome.toLowerCase().includes(termo));
                 const qraMatch = (m.qra && m.qra.toLowerCase().includes(termo));
                 const guerraMatch = (m.nome_guerra && m.nome_guerra.toLowerCase().includes(termo));
@@ -579,7 +726,7 @@
             document.getElementById('printCPF').innerText = efetivoSelecionado.cpf || 'Não informado';
             document.getElementById('printMatricula').innerText = efetivoSelecionado.matricula || (efetivoSelecionado.cpf || 'Não informado');
             document.getElementById('printNasc').innerText = nascFormatada;
-            document.getElementById('printTelefone').innerText = efetivoSelecionado.telefone || 'Não informado'; // Novo Campo Print
+            document.getElementById('printTelefone').innerText = efetivoSelecionado.telefone || 'Não informado';
             document.getElementById('printOrigem').innerText = efetivoSelecionado.origem || 'Não informado'; 
             document.getElementById('printEndereco').innerText = efetivoSelecionado.endereco || 'Não informado';
             
